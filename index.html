@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mi cuadrante</title>
+<meta name="claude:search" content="Calendario de turnos personal: un cuadrante mensual sin fin donde asignas a cada día un servicio (mañana, tarde, noche, descanso, vacaciones) con su color. Incluye servicios favoritos para pintar días rápido, notas por día, contadores de días trabajados, horas, noches y saldo anual de vacaciones y asuntos propios. Parecido a una app de cuadrante de turnos o planificador de guardias.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cuadrante">
+<meta name="theme-color" content="#0c0f14">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f5,#0c0f14);--card:light-dark(#fff,#171b22);--ink:light-dark(#10151d,#eef2f7);--mute:light-dark(#5b6574,#9aa4b2);--line:light-dark(#d9dee6,#262c36);--acc:#2f7cf6;--empty:light-dark(#e4e8ee,#1d222b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+h1,h2,h3,.num{font-family:-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 12px 6px;max-width:720px;margin:auto}
+.bar{display:flex;align-items:center;gap:6px}
+.bar h1{flex:1;margin:0;font-size:clamp(22px,6vw,28px);line-height:1.05;text-align:left;padding:4px 6px;border-radius:10px}
+.ib{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:var(--card)}
+.today{height:44px;padding:0 14px;border-radius:12px;background:var(--card);font-weight:600;font-size:15px}
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin-top:8px;font-size:13px;color:var(--mute);text-align:center;font-weight:500}
+#note{display:none;margin:6px 0 0;padding:8px 12px;border-radius:10px;background:#f5b70033;font-size:14px}
+</style>
+<header>
+  <div class="bar">
+    <button class="ib" id="prev" aria-label="Mes anterior">‹</button>
+    <h1 id="title" role="button" tabindex="0">Cuadrante</h1>
+    <button class="today" id="hoy">Hoy</button>
+    <button class="ib" id="next" aria-label="Mes siguiente">›</button>
+  </div>
+  <div class="wk" id="wk"><span>lun</span><span>mar</span><span>mié</span><span>jue</span><span>vie</span><span>sáb</span><span>dom</span></div>
+  <p id="note"></p>
+</header>
+
+<style>
+main{max-width:720px;margin:auto;padding:0 12px}
+.view{display:none}.view.on{display:block}
+#grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.c{position:relative;aspect-ratio:.82;border-radius:10px;background:var(--empty);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px}
+.c .d{font:600 clamp(18px,5.4vw,30px)/1 -apple-system,system-ui,sans-serif}
+.c .a{font-size:clamp(11px,3vw,14px);font-weight:600;letter-spacing:.02em;min-height:1.2em}
+.c.out{opacity:.38}
+.c.now{box-shadow:inset 0 0 0 3px #ff3b30}
+.c.now .d{color:#ff3b30;background:#fff;border-radius:99px;padding:2px 6px}
+.c .dot{position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:9px;background:currentColor;opacity:.75}
+.c.sel{outline:3px solid var(--acc);outline-offset:-3px}
+</style>
+<main>
+<section class="view on" id="v-cal">
+  <div id="grid" aria-label="Calendario"></div>
+
+<style>
+.paint{margin:12px 0 0;background:var(--card);border-radius:14px;padding:10px}
+.paint p{margin:0 0 8px;font-size:13px;color:var(--mute)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.chip{flex:none;height:44px;min-width:44px;padding:0 12px;border-radius:12px;font-weight:600;font-size:15px;display:flex;align-items:center;gap:6px;border:2px solid transparent}
+.chip.on{border-color:var(--ink);transform:translateY(-1px)}
+.chip.gh{background:var(--empty)}
+</style>
+  <div class="paint">
+    <p id="ptxt">Toca un favorito para pintar días seguidos, o toca un día para elegir.</p>
+    <div class="chips" id="chips"></div>
+  </div>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+.st{background:var(--card);border-radius:14px;padding:10px 12px}
+.st b{display:block;font:700 26px/1.1 -apple-system,system-ui,sans-serif}
+.st span{font-size:13px;color:var(--mute)}
+.yr{background:var(--card);border-radius:14px;padding:12px;margin-top:6px}
+.yr h3{margin:0 0 8px;font-size:17px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;align-items:center;gap:10px;font-size:14px;margin:6px 0}
+.track{height:10px;border-radius:9px;background:var(--empty);overflow:hidden}
+.track i{display:block;height:100%;border-radius:9px;background:var(--acc)}
+.over i{background:#ff3b30}
+</style>
+  <div class="stats" id="stats"></div>
+  <div class="yr" id="yr"></div>
+</section>
+
+<style>
+.list{display:flex;flex-direction:column;gap:6px}
+.svc{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:8px 10px;text-align:left;width:100%}
+.sw{flex:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:14px}
+.svc .t{flex:1}
+.svc .t b{display:block;font-weight:600}
+.svc .t small{color:var(--mute);font-size:13px}
+.star{font-size:22px;width:44px;height:44px;color:var(--mute)}
+.star.on{color:#f5b700}
+.btn{height:46px;padding:0 18px;border-radius:12px;background:var(--acc);color:#fff;font-weight:600}
+.btn.alt{background:var(--card);color:var(--ink)}
+.btn.del{background:none;color:#ff3b30}
+.head2{display:flex;align-items:center;justify-content:space-between;margin:6px 0 12px}
+.head2 h2{margin:0;font-size:26px}
+.empty{background:var(--card);border-radius:14px;padding:18px;text-align:center}
+.empty p{margin:0 0 12px;color:var(--mute)}
+</style>
+<section class="view" id="v-svc">
+  <div class="head2"><h2>Servicios</h2><button class="btn" id="addSvc">+ Nuevo</button></div>
+  <div class="list" id="svcList"></div>
+</section>
+
+<style>
+.form{display:flex;flex-direction:column;gap:12px}
+.f label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.f input,.f select,.f textarea{width:100%;font-size:16px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.card{background:var(--card);border-radius:14px;padding:14px}
+.card h3{margin:0 0 10px;font-size:18px}
+.muted{color:var(--mute);font-size:14px;margin:6px 0 0}
+</style>
+<section class="view" id="v-cfg">
+  <div class="head2"><h2>Ajustes</h2></div>
+  <div class="form">
+    <div class="card">
+      <h3>Créditos por período anual</h3>
+      <div class="two">
+        <div class="f"><label for="cVac">Vacaciones (días)</label><input id="cVac" type="number" inputmode="numeric" min="0"></div>
+        <div class="f"><label for="cAp">Asuntos particulares</label><input id="cAp" type="number" inputmode="numeric" min="0"></div>
+        <div class="f"><label for="cNav">Permiso Navidad</label><input id="cNav" type="number" inputmode="numeric" min="0"></div>
+        <div class="f"><label for="cSs">Permiso Semana Santa</label><input id="cSs" type="number" inputmode="numeric" min="0"></div>
+      </div>
+      <p class="muted">Base: 22 días de vacaciones (más por antigüedad), 6 de asuntos particulares (más por trienios), 3 de Navidad y 3 de Semana Santa. Pon los que te correspondan.</p>
+      <h3 style="margin-top:16px">Período anual</h3>
+      <div class="two">
+        <div class="f"><label for="cP1" id="lP1">Inicio período</label><input id="cP1" type="date"></div>
+        <div class="f"><label for="cP2" id="lP2">Inicio período siguiente</label><input id="cP2" type="date"></div>
+      </div>
+      <p class="muted">El período anual va del primer día del período mensual de febrero al último día del período mensual de enero del año siguiente. Por defecto pongo el primer lunes de febrero: compruébalo con el calendario de períodos mensuales de tu unidad y corrígelo si no coincide.</p>
+    </div>
+    <div class="card">
+      <h3>Copia de seguridad</h3>
+      <div class="two"><button class="btn alt" id="exp">Copiar copia</button><button class="btn alt" id="impOpen">Restaurar copia</button></div>
+      <div id="impBox" style="display:none;margin-top:10px" class="f"><label for="impTxt">Pega aquí la copia</label><textarea id="impTxt" rows="4"></textarea><button class="btn" id="imp" style="margin-top:8px">Restaurar (sustituye todo)</button></div>
+      <p class="muted" id="cfgMsg">Guarda la copia en Notas de vez en cuando.</p>
+    </div>
+    <p class="muted" id="where"></p>
+  </div>
+</section>
+</main>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
+nav button{height:60px;font-weight:600;font-size:14px;color:var(--mute)}
+nav button.on{color:var(--acc)}
+</style>
+<nav>
+  <button class="on" data-v="cal">Cuadrante</button>
+  <button data-v="svc">Servicios</button>
+  <button data-v="cfg">Ajustes</button>
+</nav>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:10;display:none;background:#0008;align-items:flex-end;justify-content:center}
+.sheet.on{display:flex}
+.pan{background:var(--bg);width:100%;max-width:720px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom))}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.ph h2{margin:0;font-size:22px;text-transform:capitalize}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.pick{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:6px;text-align:left;border:2px solid transparent}
+.pick.on{border-color:var(--acc)}
+.pick .sw{width:40px;height:40px}
+.lab{font-size:13px;color:var(--mute);margin:12px 0 6px}
+.sws{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sws button{width:36px;height:36px;border-radius:10px;border:2px solid transparent}
+.sws button.on{border-color:var(--ink)}
+.sws input[type=color]{width:44px;height:40px;padding:0;border:0;background:none}
+.tg{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.tg small{display:block;color:var(--mute);font-size:13px}
+.tg input{width:22px;height:22px;accent-color:var(--acc)}
+.prev{display:flex;justify-content:center;margin:4px 0 8px}
+.prev .c{width:76px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+</style>
+<div class="sheet" id="dayS"><div class="pan">
+  <div class="ph"><h2 id="dayT"></h2><button class="ib" data-close aria-label="Cerrar">✕</button></div>
+  <div class="grid2" id="dayPicks"></div>
+  <div class="f" style="margin-top:12px"><label for="dayNote">Nota del día</label><textarea id="dayNote" rows="2" placeholder="Cambio con compañero, juicio, curso…"></textarea></div>
+  <div class="f" style="margin-top:12px"><label for="dayTo">Aplicar el mismo servicio hasta (opcional)</label><input id="dayTo" type="date"></div>
+  <div class="acts"><button class="btn del" id="dayClr">Quitar servicio</button><button class="btn" id="dayOk">Guardar</button></div>
+</div></div>
+
+<div class="sheet" id="svcS"><div class="pan">
+  <div class="ph"><h2 id="svcT">Servicio</h2><button class="ib" data-close aria-label="Cerrar">✕</button></div>
+  <div class="prev"><div class="c" id="sPrev"><span class="d">20</span><span class="a"></span></div></div>
+  <div class="form">
+    <div class="two">
+      <div class="f"><label for="sName">Nombre</label><input id="sName" maxlength="40" placeholder="Mañana"></div>
+      <div class="f"><label for="sAb">Abreviatura</label><input id="sAb" maxlength="3" placeholder="M"></div>
+    </div>
+    <div>
+      <div class="lab">Color de fondo</div>
+      <div class="sws" id="sBg"></div>
+      <div class="lab">Color del texto</div>
+      <div class="sws" id="sFg"></div>
+    </div>
+    <div class="f"><label for="sCat">Categoría</label><select id="sCat"></select></div>
+    <div class="two">
+      <div class="f"><label for="sIn">Entrada</label><input id="sIn" type="time"></div>
+      <div class="f"><label for="sOut">Salida</label><input id="sOut" type="time"></div>
+    </div>
+    <div>
+      <label class="tg"><span>Favorito<small>Sale en la barra para pintar días</small></span><input type="checkbox" id="sFav"></label>
+      <label class="tg"><span>Nocturno<small>Suma en el contador de noches</small></span><input type="checkbox" id="sNight"></label>
+      <label class="tg"><span>Horas extra<small>Suma en el contador de extras</small></span><input type="checkbox" id="sExtra"></label>
+      <label class="tg"><span>Festivo trabajado<small>Suma en el contador de festivos</small></span><input type="checkbox" id="sHol"></label>
+    </div>
+    <div class="f"><label for="sCom">Comentario</label><textarea id="sCom" rows="2"></textarea></div>
+  </div>
+  <div class="acts"><button class="btn del" id="sDel">Borrar</button><button class="btn alt" data-close>Cancelar</button><button class="btn" id="sOk">Guardar</button></div>
+</div></div>
+
+<div class="sheet" id="monS"><div class="pan">
+  <div class="ph"><h2>Ir a mes</h2><button class="ib" data-close aria-label="Cerrar">✕</button></div>
+  <div class="f"><label for="monIn">Mes</label><input id="monIn" type="month"></div>
+  <div class="acts"><button class="btn" id="monOk">Ir</button></div>
+</div></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const CATS=[['trabajo','Trabajo'],['descanso','Descanso'],['vacaciones','Vacaciones'],['ap','Asunto propio'],['permiso','Permiso / licencia'],['baja','Baja'],['navidad','Permiso Navidad'],['ssanta','Permiso Semana Santa'],['formacion','Formación / curso'],['otro','Otro']];
+const WORK=new Set(['trabajo','formacion']);
+const PAL=['#ffe600','#ff9f1c','#ff3b30','#ff5fa2','#b04dff','#5b5bff','#2f7cf6','#00c2ff','#00e0b0','#19e34a','#7ddc1f','#8d6e63','#9aa4b2','#2a2f38','#ffffff'];
+const PRESETS=[
+ {name:'Mañana',ab:'M',bg:'#ffe600',cat:'trabajo',in:'07:00',out:'15:00',fav:true},
+ {name:'Tarde',ab:'T',bg:'#ff3b30',cat:'trabajo',in:'15:00',out:'23:00',fav:true},
+ {name:'Noche',ab:'N',bg:'#2a2f38',cat:'trabajo',in:'23:00',out:'07:00',night:true,fav:true},
+ {name:'Descanso',ab:'DS',bg:'#19e34a',cat:'descanso',fav:true},
+ {name:'Vacaciones',ab:'V',bg:'#00e0b0',cat:'vacaciones',fav:true},
+ {name:'Asunto propio',ab:'AP',bg:'#00c2ff',cat:'ap',fav:true},
+ {name:'Descanso festivo',ab:'DF',bg:'#7ddc1f',cat:'descanso'},
+ {name:'Baja',ab:'B',bg:'#9aa4b2',cat:'baja'}];
+
+let S={services:{},months:{},settings:{vac:22,ap:6,nav:3,ss:3,starts:{}}};
+const now=new Date();let Y=now.getFullYear(),M=now.getMonth(),brush=null,ready=false,tab='cal';
+const mk=(y,m)=>y+'-'+pad(m+1);
+const fg=s=>s.fg||auto(s.bg);
+function auto(h){h=(h||'#cccccc').replace('#','');const r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);return (0.299*r+0.587*g+0.114*b)/255>.58?'#111111':'#ffffff'}
+function hours(s){if(!s.in||!s.out)return 0;const t=x=>+x.slice(0,2)*60+ +x.slice(3,5);let d=(t(s.out)-t(s.in)+1440)%1440;if(!d)d=1440;return d/60}
+const svcList=()=>Object.entries(S.services).map(([id,s])=>({id,...s})).sort((a,b)=>(b.fav?1:0)-(a.fav?1:0)||(a.order??0)-(b.order??0)||a.name.localeCompare(b.name));
+const dayOf=(y,m,d)=>S.months[mk(y,m)]?.[d];
+
+/* ---------- storage ---------- */
+let store=null;
+const queues={};
+function q(k,fn){queues[k]=(queues[k]||Promise.resolve()).then(fn).catch(e=>{console.error(e);flash(e?.code==='quota_exceeded'?'No queda espacio para guardar.':'No se pudo guardar. Revisa la conexión.')});return queues[k]}
+function localStore(){
+  const K='cuadrante.v1';
+  try{const v=JSON.parse(localStorage.getItem(K)||'null');if(v)S={...S,...v}}catch(e){}
+  const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+  return{kind:'local',svc:save,delSvc:save,month:save,settings:save,all:save};
+}
+async function dbStore(db,uid){
+  const root=db.doc('data/users/'+uid+'/cuadrante');
+  const sc=root.collection('services'),mc=root.collection('months');
+  let got={s:0,m:0,r:0};
+  const done=()=>{if(got.s&&got.m&&got.r&&!ready){ready=true;clearTimeout(tmo);note('');render()}};
+  const tmo=setTimeout(()=>{if(!ready)note('No llego a tus datos todavía. Espera un momento antes de editar.')},10000);
+  const err=e=>{clearTimeout(tmo);note('Se perdió la conexión con tus datos. Recarga más tarde.');console.error(e)};
+  sc.onSnapshot(s=>{S.services={};s.docs.forEach(d=>S.services[d.id]={...d.data()});if(!s.metadata.fromCache)got.s=1;done();render()},err);
+  mc.onSnapshot(s=>{S.months={};s.docs.forEach(d=>S.months[d.id]={...(d.data().d||{})});if(!s.metadata.fromCache)got.m=1;done();render()},err);
+  root.onSnapshot(s=>{if(s.exists){const v=s.data();S.settings={vac:v.vac??22,ap:v.ap??6,nav:v.nav??3,ss:v.ss??3,starts:{...(v.starts||{})}}}if(!s.metadata.fromCache)got.r=1;done();render()},err);
+  return{kind:'db',
+    svc:id=>q('s'+id,()=>sc.doc(id).set({...S.services[id]})),
+    delSvc:id=>q('s'+id,()=>sc.doc(id).delete()),
+    month:k=>q('m'+k,()=>{const v=S.months[k];return v&&Object.keys(v).length?mc.doc(k).set({d:JSON.parse(JSON.stringify(v))}):mc.doc(k).delete()}),
+    settings:()=>q('r',()=>root.set({...S.settings})),
+    all:async(old)=>{for(const id of Object.keys(old.services))if(!S.services[id])await q('s'+id,()=>sc.doc(id).delete());for(const k of Object.keys(old.months))if(!S.months[k])await q('m'+k,()=>mc.doc(k).delete());for(const id in S.services)await q('s'+id,()=>sc.doc(id).set({...S.services[id]}));for(const k in S.months)await q('m'+k,()=>mc.doc(k).set({d:S.months[k]}));await q('r',()=>root.set({...S.settings}))}
+  };
+}
+function note(t){const n=$('note');n.textContent=t;n.style.display=t?'block':'none'}
+let ft;function flash(t){note(t);clearTimeout(ft);ft=setTimeout(()=>note(''),4000)}
+const canEdit=()=>{if(!ready){flash('Cargando tus datos…');return false}return true};
+
+/* ---------- calendar ---------- */
+function render(){renderCal();renderChips();renderSvc();renderCfg()}
+function renderCal(){
+  const first=new Date(Y,M,1),off=(first.getDay()+6)%7,dim=new Date(Y,M+1,0).getDate();
+  {const t=first.toLocaleDateString('es-ES',{month:'long'});$('title').textContent=t[0].toUpperCase()+t.slice(1)+' '+Y}
+  const rows=Math.ceil((off+dim)/7),cells=[];
+  const tk=now.getFullYear()+'-'+now.getMonth()+'-'+now.getDate();
+  for(let i=0;i<rows*7;i++){
+    const dt=new Date(Y,M,1-off+i),y=dt.getFullYear(),m=dt.getMonth(),d=dt.getDate();
+    const e=dayOf(y,m,d),s=e&&S.services[e.s];
+    const st=s?`background:${esc(s.bg)};color:${esc(fg(s))}`:'';
+    const cls='c'+(m!==M?' out':'')+((y+'-'+m+'-'+d)===tk?' now':'');
+    cells.push(`<button class="${cls}" style="${st}" data-y="${y}" data-m="${m}" data-d="${d}" aria-label="${d} ${s?esc(s.name):'sin servicio'}"><span class="d">${d}</span><span class="a">${s?esc(s.ab||''):(e?.s?'?':'')}</span>${e?.n?'<i class="dot"></i>':''}</button>`);
+  }
+  $('grid').innerHTML=cells.join('');
+  // month stats
+  let w=0,h=0,n=0,x=0,f=0;const mo=S.months[mk(Y,M)]||{};
+  for(const d in mo){const s=S.services[mo[d].s];if(!s)continue;if(WORK.has(s.cat)){w++;h+=hours(s)}if(s.night)n++;if(s.extra)x++;if(s.hol)f++}
+  const st=[['Trabajados',w],['Libres',dim-w],['Horas',Math.round(h*10)/10],['Noches',n],['Extras',x],['Festivos',f]];
+  $('stats').innerHTML=st.map(([a,b])=>`<div class="st"><b class="num">${b}</b><span>${a}</span></div>`).join('');
+  // créditos por período anual (febrero a enero)
+  const A=alloc(),tot=totals(),p1=periodOf(new Date(Y,M,1)),p2=periodOf(new Date(Y,M+1,0));
+  const fmt=d=>d.toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'numeric'});
+  const LBL=[['Vacaciones','vacaciones'],['Asuntos particulares','ap'],['Navidad','navidad'],['Semana Santa','ssanta']];
+  const box=p=>{const a=pStart(p),b=new Date(pStart(p+1).getFullYear(),pStart(p+1).getMonth(),pStart(p+1).getDate()-1);
+    return `<h3>Período ${p} <small style="font-weight:500;color:var(--mute);font-size:13px">${fmt(a)} – ${fmt(b)}</small></h3>`+LBL.filter(([,c])=>tot[c]||A[p]?.[c]).map(([a,c])=>{const u=A[p]?.[c]||0,t=tot[c];return `<div class="row${u>t?' over':''}"><span>${a}</span><span class="track"><i style="width:${t?Math.min(100,u/t*100):0}%"></i></span><span class="num"><b>${u}</b> / ${t} · quedan ${Math.max(0,t-u)}</span></div>`}).join('')};
+  $('yr').innerHTML=box(p1)+(p2!==p1?'<div style="height:12px"></div>'+box(p2):'');
+}
+function totals(){const s=S.settings;return{vacaciones:+s.vac||0,ap:+s.ap||0,navidad:+(s.nav??3)||0,ssanta:+(s.ss??3)||0}}
+function pStart(y){const v=S.settings.starts?.[y];if(/^\d{4}-\d\d-\d\d$/.test(v||''))return new Date(+v.slice(0,4),+v.slice(5,7)-1,+v.slice(8,10));const d=new Date(y,1,1);d.setDate(1+(8-d.getDay())%7);return d}
+function periodOf(dt){const y=dt.getFullYear();return dt<pStart(y)?y-1:y}
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+function alloc(){
+  const tot=totals(),r={};
+  for(const k in S.months){const y=+k.slice(0,4),m=+k.slice(5,7)-1;for(const d in S.months[k]){const s=S.services[S.months[k][d].s];if(s&&s.cat in tot){const p=periodOf(new Date(y,m,+d));(r[p]??={})[s.cat]=(r[p][s.cat]||0)+1}}}
+  return r;
+}
+function renderChips(){
+  const fav=svcList().filter(s=>s.fav);
+  $('chips').innerHTML=(fav.length?fav.map(s=>`<button class="chip${brush===s.id?' on':''}" data-b="${esc(s.id)}" style="background:${esc(s.bg)};color:${esc(fg(s))}">${esc(s.ab||s.name)}</button>`).join(''):'<button class="chip gh" data-go="svc">Marca favoritos en Servicios</button>')
+   +`<button class="chip gh${brush==='__clr'?' on':''}" data-b="__clr">Borrar</button>`;
+  $('ptxt').textContent=brush?(brush==='__clr'?'Modo borrar: toca días para vaciarlos. Toca «Borrar» otra vez para salir.':`Pintando «${S.services[brush]?.name||''}»: toca días. Toca el mismo favorito para salir.`):'Toca un favorito para pintar días seguidos, o toca un día para elegir.';
+}
+function setDay(y,m,d,val){const k=mk(y,m);const mo={...(S.months[k]||{})};if(val)mo[d]=val;else delete mo[d];S.months[k]=mo;return k}
+
+$('grid').addEventListener('click',e=>{
+  const c=e.target.closest('.c');if(!c||swiped)return;
+  const y=+c.dataset.y,m=+c.dataset.m,d=+c.dataset.d;
+  if(brush){if(!canEdit())return;const cur=dayOf(y,m,d);
+    const k=setDay(y,m,d,brush==='__clr'?(cur?.n?{n:cur.n}:null):{s:brush,...(cur?.n?{n:cur.n}:{})});
+    store.month(k);renderCal();return}
+  openDay(y,m,d);
+});
+function go(dm){M+=dm;while(M<0){M+=12;Y--}while(M>11){M-=12;Y++}renderCal();snap()}
+$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
+$('hoy').onclick=()=>{Y=now.getFullYear();M=now.getMonth();renderCal();snap()};
+let sx=0,sy=0,swiped=false;
+$('grid').addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY;swiped=false},{passive:true});
+$('grid').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){swiped=true;go(dx<0?1:-1);setTimeout(()=>swiped=false,50)}});
+addEventListener('keydown',e=>{if(document.querySelector('.sheet.on')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
+const openMon=()=>{$('monIn').value=mk(Y,M);open('monS')};
+$('title').onclick=openMon;$('title').onkeydown=e=>{if(e.key==='Enter')openMon()};
+$('monOk').onclick=()=>{const v=$('monIn').value;if(v){Y=+v.slice(0,4);M=+v.slice(5,7)-1;renderCal();snap()}close()};
+
+$('chips').addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(b){brush=brush===b.dataset.b?null:b.dataset.b;renderChips();return}const g=e.target.closest('[data-go]');if(g)show(g.dataset.go)});
+
+/* ---------- day sheet ---------- */
+let dSel=null,dPick=null;
+function openDay(y,m,d){
+  dSel={y,m,d};const e=dayOf(y,m,d);dPick=e?.s||null;
+  $('dayT').textContent=new Date(y,m,d).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
+  $('dayNote').value=e?.n||'';$('dayTo').value='';$('dayTo').min=`${y}-${pad(m+1)}-${pad(d)}`;
+  drawPicks();open('dayS');
+}
+function drawPicks(){
+  const l=svcList();
+  $('dayPicks').innerHTML=l.length?l.map(s=>`<button class="pick${dPick===s.id?' on':''}" data-p="${esc(s.id)}"><span class="sw" style="background:${esc(s.bg)};color:${esc(fg(s))}">${esc(s.ab)}</span><span>${esc(s.name)}${s.fav?' ★':''}</span></button>`).join(''):'<div class="empty"><p>Aún no tienes servicios.</p><button class="btn" data-go="svc">Crear servicios</button></div>';
+}
+$('dayPicks').addEventListener('click',e=>{const p=e.target.closest('[data-p]');if(p){dPick=p.dataset.p;drawPicks()}const g=e.target.closest('[data-go]');if(g){close();show('svc')}});
+$('dayOk').onclick=async()=>{
+  if(!canEdit())return;const {y,m,d}=dSel,n=$('dayNote').value.trim();
+  const keys=new Set([setDay(y,m,d,dPick||n?{...(dPick?{s:dPick}:{}),...(n?{n}:{})}:null)]);
+  const to=$('dayTo').value;
+  if(to&&dPick){const end=new Date(+to.slice(0,4),+to.slice(5,7)-1,+to.slice(8,10));let c=new Date(y,m,d+1),i=0;
+    while(c<=end&&i<400){const cur=dayOf(c.getFullYear(),c.getMonth(),c.getDate());keys.add(setDay(c.getFullYear(),c.getMonth(),c.getDate(),{s:dPick,...(cur?.n?{n:cur.n}:{})}));c.setDate(c.getDate()+1);i++}}
+  keys.forEach(k=>store.month(k));close();renderCal();
+};
+$('dayClr').onclick=()=>{if(!canEdit())return;const {y,m,d}=dSel,n=$('dayNote').value.trim();store.month(setDay(y,m,d,n?{n}:null));close();renderCal()};
+
+/* ---------- services ---------- */
+function renderSvc(){
+  const l=svcList();
+  $('svcList').innerHTML=l.length?l.map(s=>{const cat=(CATS.find(c=>c[0]===s.cat)||CATS.at(-1))[1],h=hours(s);
+    return `<div class="svc"><button class="sw" data-e="${esc(s.id)}" style="background:${esc(s.bg)};color:${esc(fg(s))}" aria-label="Editar ${esc(s.name)}">${esc(s.ab)}</button><button class="t" data-e="${esc(s.id)}" style="text-align:left"><b>${esc(s.name)}</b><small>${esc(cat)}${s.in&&s.out?` · ${esc(s.in)}–${esc(s.out)} (${h} h)`:''}${s.night?' · noche':''}${s.extra?' · extra':''}</small></button><button class="star${s.fav?' on':''}" data-f="${esc(s.id)}" aria-label="Favorito">★</button></div>`}).join('')
+   :`<div class="empty"><p>Empieza con servicios básicos (mañana, tarde, noche, descanso, vacaciones…) y cámbialos a tu gusto, o crea los tuyos.</p><button class="btn" id="seed">Crear servicios básicos</button></div>`;
+}
+$('svcList').addEventListener('click',e=>{
+  const ed=e.target.closest('[data-e]');if(ed)return openSvc(ed.dataset.e);
+  const f=e.target.closest('[data-f]');if(f){if(!canEdit())return;const id=f.dataset.f;S.services[id]={...S.services[id],fav:!S.services[id].fav};store.svc(id);render();return}
+  if(e.target.id==='seed'){if(!canEdit())return;PRESETS.forEach((p,i)=>{const id='s'+Date.now().toString(36)+i;S.services[id]={night:false,extra:false,hol:false,fav:false,in:'',out:'',com:'',fg:'',...p,order:i};store.svc(id)});render()}
+});
+$('addSvc').onclick=()=>openSvc(null);
+let sId=null,sBg='#2f7cf6',sFg='';
+function openSvc(id){
+  sId=id;const s=id?S.services[id]:{name:'',ab:'',bg:'#2f7cf6',fg:'',cat:'trabajo',in:'',out:'',fav:true};
+  $('svcT').textContent=id?'Editar servicio':'Nuevo servicio';
+  $('sName').value=s.name||'';$('sAb').value=s.ab||'';$('sCat').value=s.cat||'trabajo';$('sIn').value=s.in||'';$('sOut').value=s.out||'';
+  $('sFav').checked=!!s.fav;$('sNight').checked=!!s.night;$('sExtra').checked=!!s.extra;$('sHol').checked=!!s.hol;$('sCom').value=s.com||'';
+  sBg=s.bg||'#2f7cf6';sFg=s.fg||'';$('sDel').style.display=id?'':'none';drawSw();open('svcS');
+}
+$('sCat').innerHTML=CATS.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+function drawSw(){
+  $('sBg').innerHTML=PAL.map(c=>`<button data-c="${c}" class="${c===sBg?'on':''}" style="background:${c}" aria-label="Color ${c}"></button>`).join('')+`<input type="color" id="sBgC" value="${esc(sBg)}" aria-label="Otro color">`;
+  $('sFg').innerHTML=`<button data-t="" class="${!sFg?'on':''}" style="background:linear-gradient(135deg,#111 50%,#fff 50%)" aria-label="Automático"></button>`+['#111111','#ffffff','#ff3b30','#2f7cf6'].map(c=>`<button data-t="${c}" class="${c===sFg?'on':''}" style="background:${c}"></button>`).join('')+`<input type="color" id="sFgC" value="${esc(sFg||auto(sBg))}" aria-label="Otro color de texto">`;
+  prev();
+}
+function prev(){const p=$('sPrev');p.style.background=sBg;p.style.color=sFg||auto(sBg);p.querySelector('.a').textContent=$('sAb').value||'—'}
+$('sBg').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){sBg=b.dataset.c;drawSw()}});
+$('sBg').addEventListener('input',e=>{if(e.target.id==='sBgC'){sBg=e.target.value;prev()}});
+$('sFg').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){sFg=b.dataset.t;drawSw()}});
+$('sFg').addEventListener('input',e=>{if(e.target.id==='sFgC'){sFg=e.target.value;prev()}});
+$('sAb').addEventListener('input',prev);
+$('sOk').onclick=()=>{
+  if(!canEdit())return;const name=$('sName').value.trim();if(!name){$('sName').focus();return}
+  const id=sId||'s'+Date.now().toString(36);
+  S.services[id]={...(S.services[id]||{order:Object.keys(S.services).length}),name,ab:($('sAb').value.trim()||name.slice(0,2)).toUpperCase(),bg:sBg,fg:sFg,cat:$('sCat').value,in:$('sIn').value,out:$('sOut').value,fav:$('sFav').checked,night:$('sNight').checked,extra:$('sExtra').checked,hol:$('sHol').checked,com:$('sCom').value.trim()};
+  store.svc(id);close();render();
+};
+let delArm=0;
+$('sDel').onclick=()=>{
+  if(!canEdit()||!sId)return;
+  let used=0;for(const k in S.months)for(const d in S.months[k])if(S.months[k][d].s===sId)used++;
+  if(Date.now()-delArm>4000){delArm=Date.now();$('sDel').textContent=used?`¿Seguro? Está en ${used} días`:'Toca otra vez para borrar';return}
+  delete S.services[sId];store.delSvc(sId);if(brush===sId)brush=null;$('sDel').textContent='Borrar';delArm=0;close();render();
+};
+
+/* ---------- settings ---------- */
+function renderCfg(){
+  const cy=periodOf(new Date()),s=S.settings,set=(i,v)=>{if(document.activeElement!==$(i))$(i).value=v};
+  set('cVac',s.vac);set('cAp',s.ap);set('cNav',s.nav??3);set('cSs',s.ss??3);
+  $('lP1').textContent='Inicio período '+cy;$('lP2').textContent='Inicio período '+(cy+1);
+  set('cP1',iso(pStart(cy)));set('cP2',iso(pStart(cy+1)));
+}
+let cfgT;
+for(const id of['cVac','cAp','cNav','cSs','cP1','cP2'])$(id).addEventListener(/cP/.test(id)?'change':'input',()=>{clearTimeout(cfgT);cfgT=setTimeout(()=>{if(!ready)return;
+  const cy=periodOf(new Date()),n=i=>Math.max(0,+$(i).value||0),starts={...(S.settings.starts||{})};
+  if($('cP1').value)starts[cy]=$('cP1').value;if($('cP2').value)starts[cy+1]=$('cP2').value;
+  S.settings={vac:n('cVac'),ap:n('cAp'),nav:n('cNav'),ss:n('cSs'),starts};store.settings();renderCal()},600)});
+$('exp').onclick=async()=>{const t=JSON.stringify({v:1,...S});try{await navigator.clipboard.writeText(t);$('cfgMsg').textContent='Copia copiada. Pégala en Notas o en un correo a ti mismo.'}catch(e){$('impBox').style.display='block';$('impTxt').value=t;$('impTxt').select();$('cfgMsg').textContent='No pude copiar solo: selecciona el texto y cópialo.'}};
+$('impOpen').onclick=()=>{$('impBox').style.display='block';$('impTxt').value='';$('impTxt').focus()};
+let impArm=0;
+$('imp').onclick=async()=>{
+  if(!canEdit())return;let v;try{v=JSON.parse($('impTxt').value)}catch(e){$('cfgMsg').textContent='Ese texto no es una copia válida.';return}
+  if(!v||typeof v.services!=='object'||typeof v.months!=='object'){$('cfgMsg').textContent='Ese texto no es una copia válida.';return}
+  if(Date.now()-impArm>5000){impArm=Date.now();$('imp').textContent='Toca otra vez: se sustituirá todo';return}
+  const old=S;S={services:v.services,months:v.months,settings:{vac:22,ap:6,nav:3,ss:3,starts:{},...(v.settings||{})}};
+  await store.all(old);$('imp').textContent='Restaurar (sustituye todo)';$('cfgMsg').textContent='Copia restaurada.';render();
+};
+
+/* ---------- shell ---------- */
+function show(v){tab=v;document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('wk').style.display=v==='cal'?'':'none';document.querySelector('.bar').style.display=v==='cal'?'':'none';scrollTo(0,0);snap()}
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)show(b.dataset.v)});
+function open(id){$(id).classList.add('on')}
+function close(){document.querySelectorAll('.sheet.on').forEach(s=>s.classList.remove('on'));$('sDel').textContent='Borrar';delArm=0}
+document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))close()}));
+addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+function snap(){try{window.claude?.hot?.snapshot(()=>({Y,M,tab}))}catch(e){}}
+
+function start(d){if(d&&typeof d.Y==='number'){Y=d.Y;M=d.M}render();if(d?.tab)show(d.tab)}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+
+(()=>{
+  store=localStore();ready=true;render();
+  $('where').textContent='Funciona sin conexión. Tus datos se guardan solo en este teléfono: haz una copia de seguridad de vez en cuando.';
+  try{navigator.storage?.persist?.()}catch(e){}
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+}
+</script>
+</body>
+</html>
